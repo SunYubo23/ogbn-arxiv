@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+/data/
+/runs/
+/teacher_training/data/
+/teacher_training/results/
