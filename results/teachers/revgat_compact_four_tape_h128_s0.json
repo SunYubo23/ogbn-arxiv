@@ -1,0 +1,29 @@
+{
+  "method": "revgat_compact_four_tape_h128",
+  "seed": 0,
+  "valid_acc": 0.7837175744152488,
+  "best_epoch": 70,
+  "trainable_parameters": 366736,
+  "epochs_run": 200,
+  "epochs_limit": 200,
+  "eval_interval": 5,
+  "hidden_per_head": 128,
+  "heads": 2,
+  "feature_sha256": "12929d7cedf090b3421fabb04cc4ffc4758bacf09cca7a38a970bbbc3713c129",
+  "peak_gpu_gib": 3.054,
+  "peak_reserved_gib": 3.768,
+  "seconds": 42.72,
+  "mixed_bfloat16": false,
+  "frozen_features_sha256": {
+    "simteg_e5.pt": "3d696e0d1f2ffe5584d30bd45560ce7efe7952870986326caf5b6f3ebbd98329",
+    "original_roberta.pt": "f49d95c9cda09a57b3b95dcdea6bd2163932d752b9fa1930d94572ff79948937",
+    "tape_e5.pt": "bec42c92ae23971e1e853d46eb3e70e4105e8ceea082e009e4b706c49118edd1",
+    "tape_roberta.pt": "f031535fae27e9788b093b9e0bc135cbbbb6825dd6fce99dfa252943f212c5ba",
+    "simteg_gpt_candidates.csv": "bbf78fbae7803e35b7cf8deae816e745fb2ca2f6275a9b09c65c482ca4c2a2d3",
+    "tape_ta_s0.pred": "5df1e4ce6cff17fc5e6dd54733a9bed0d572c05c283fd45fa502ac2722ab7263",
+    "tape_explanation_s0.pred": "01d18e3288f564d1efcbc513755fe2074367a9f58c5a6e98bed6c2b1c99207cd"
+  },
+  "input_width": 632,
+  "frozen_pca_coefficients": 528384,
+  "cpu_preprocess_seconds": 13.66
+}

@@ -1,0 +1,86 @@
+% Standalone source. Compile with: tectonic technical-report.tex
+% Alternatively use XeLaTeX; no bibliography processor or external figures are required.
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=.87in,top=.80in,bottom=.82in]{geometry}
+\usepackage{fontspec,amsmath,booktabs,hyperref}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\IfFontExistsTF{Courier New}{\setmonofont{Courier New}}{\setmonofont{TeX Gyre Cursor}}
+\hypersetup{hidelinks,pdftitle={Retrieval- and Citation-Distilled Student for ogbn-arxiv},pdfauthor={Yubo Sun}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{.45em}
+\DeclareMathSizes{11}{10}{7}{5}
+\AtBeginDocument{\fontsize{11}{13.8}\selectfont}
+\raggedbottom
+\newcommand{\topic}[1]{\par\smallskip\textbf{#1}\hspace{.45em}}
+\newcommand{\entry}[2]{\par\noindent\hangindent=1.55em\hangafter=1\makebox[1.55em][l]{[#1]}#2}
+\begin{document}
+
+{\LARGE\bfseries Retrieval- and Citation-Distilled Student\\[3pt] for \texttt{ogbn-arxiv}\par}
+\vspace{.55em}
+{\large Yubo Sun}\hfill Technical report\\
+\textit{Method name}\quad Retrieval KD (SimTeG+TAPE)
+\par\smallskip\hrule\medskip
+
+A student with 1,113,112 trainable parameters classified papers using their titles, abstracts, official node features, citation links, and the known labels of training papers. During training it also received category probabilities from language-model-assisted graph teachers and the labels of similar training papers. On the official time split, mean test accuracy increased from 78.552\% to 78.764\% relative to the same student trained with an earlier teacher. All ten paired student initializations improved. Each deployed student makes its own predictions without a teacher, author metadata, language model, or retrieval index.
+
+\section*{Task and evaluation protocol}
+The Open Graph Benchmark (OGB) graph contains 169,343 computer science papers, 1,166,243 directed citation edges and 40 subject categories [1]. A directed edge points from a citing paper to its reference. The training split contains 90,941 papers published through 2017. The 2018 validation split has 29,799 papers, and the test split has 48,603 papers from 2019 onward. Accuracy is the fraction of papers assigned their recorded category.
+
+Training was transductive. The full citation graph and the inputs of validation and test papers were available. Training labels supplied targets, neighbor features, author histories and retrieval votes. Validation accuracy determined the recipe and checkpoint. Earlier experiments had already used this public test split for scoring. For the reported round, configurations and prediction files were locked before scoring the test set. Results below include the locked setting with retrieval at inference as well as the one without it. The ten runs share one graph, the same labeled splits and frozen upstream outputs.
+
+\section*{What the student computes}
+The text encoder counts unigrams and bigrams, using the title twice and the abstract once. It maps terms into 20,000 unsigned hash buckets [2], estimates inverse document frequencies from training papers and retains the 96 highest-weighted terms per document. An embedding bag sums their learned 40-dimensional vectors with normalized TF--IDF weights. The student concatenates the paper's own vector and the mean vectors of its references and of papers citing it. These 120 values capture vocabulary and both citation directions.
+
+An additional 800 features comprise five sets of 128 OGB features (self, undirected one- and two-hop means, outgoing mean, incoming mean) and four sets of 40 propagated training-label features (outgoing, incoming, undirected one and two hops). Training nodes receive label features computed with their entire fold excluded in a fixed five-fold split. Other nodes use all training anchors. Two hidden layers of width 256 combine the 920 inputs, with batch normalization, ReLU and dropout of 0.4. The classifier returns a distribution over 40 subjects.
+
+\newpage
+\section*{Constructing the training targets}
+\topic{Graph teachers.} Two RevGAT graph attention classifiers [9] use released SimTeG and TAPE artifacts [3,4]. Both use TAPE DeBERTa scores for paper text and generated explanations, plus published GPT candidate ranks. One uses four embedding views (E5 and RoBERTa, each applied to paper text and explanations). A smaller branch uses the original-text E5 embedding and was distilled from the four-view branch. Each branch supplies three frozen node-probability matrices, one per upstream seed. The downstream reconstruction starts from these six matrices.
+
+\topic{Byline and citation evidence.} Unique normalized titles connect papers to a fixed arXiv metadata snapshot [5]. The match covers 158,135 nodes and 551,660 paper--author links. Only titles and bylines are extracted from the snapshot. For each branch, the teacher adjusts log class scores using two log-ratios relative to the smoothed training class prior. One summarizes subject counts from labeled papers sharing an author. The other summarizes predicted probabilities of other papers sharing an author, removing the target paper's own contribution. Each ratio is clipped in log space to $[-2,2]$. The history weight is 1 for the smaller branch and 1.5 for the four-view branch. The peer weight is 0.35.
+
+For paper $i$, let $d_i$ be this vector of adjustments and $C_i$ the set of papers citing $i$. Add $d_i+0.5\sum_{j\in C_i}d_j/(3+|C_i|)$ to the original log class probabilities, then normalize. The denominator shrinks the neighbor contribution for sparsely cited papers. This directional calibration is a local adaptation inspired by the neighborhood weighting studied in Matcha [6]. Average the two calibrated branch probabilities equally. Following the original run, cast each seed's ensemble to float16, restore it to float32, renormalize, and average over the three seeds to obtain $g_i$.
+
+\topic{Retrieval votes.} Training papers form a separate lexical index. It uses $2^{19}$ unsigned buckets, sublinear TF, training-only IDF, and drops buckets occurring in more than 2.5\% of training papers. For each unlabeled paper, retrieve up to 32 training papers by positive TF--IDF cosine similarity. Weight their one-hot training labels by a softmax over similarities at temperature 0.06. An empty result receives a uniform vote. The interpolation follows the training-example retrieval idea in kNN-CM [7]. Here the vote $v_i$ enters the teacher target, $q_i=0.75g_i+0.25v_i$.
+
+\topic{Distillation.} Let $T$ be the official training nodes and $U$ the 78,402 validation and test nodes. Write $H$ for cross-entropy, $p_i$ for the student distribution and $\tilde y_i$ for the known label smoothed by 0.04. The second term in the objective transfers the teacher's privileged information to the student [8].
+\[
+ \mathcal L =
+  \frac{0.35}{|T|}\sum_{i\in T} H(\tilde y_i,p_i)
+  +\frac{0.65}{|U|}\sum_{i\in U} H(q_i,p_i).
+\]
+The AdamW learning rates are 0.002 for the word table and 0.0015 elsewhere, with weight decay of 0.0005 and cosine annealing to 0.00015. Each epoch pairs shuffled batches of up to 1,024 labeled nodes with shuffled unlabeled nodes. Word-neighbor averages are detached and cached at the start of each epoch, then recomputed from the checkpoint at inference. Training keeps the earliest epoch with maximum validation accuracy and stops after 12 epochs without improvement, up to 60 epochs.
+
+\newpage
+\section*{Results and reproducibility}
+The study specified separate settings for deployment with and without a retrieval index. The earlier student used a byline-calibrated teacher, cycling through the three upstream seeds. Within the index-free setting, validation accuracy on seeds 0--2 increased from 79.799\% for this baseline to 79.846\% after averaging all three upstream seeds, 79.978\% after adding retrieval votes and 80.061\% after adding citation calibration. Allowing retrieval again at inference achieved 80.077\% on those screening seeds. For the selected index-free recipe, the validation gain over the earlier student was 0.206 percentage points on seeds 3--9, evaluated on the same 2018 papers.
+
+\begin{center}
+\begin{tabular}{@{}lcrr@{}}\toprule
+Student training target & Index at inference & Validation (\%) & Test (\%)\\\midrule
+Earlier byline-calibrated teacher & No & $79.789\pm0.057$ & $78.552\pm0.072$\\
+Earlier byline-calibrated teacher & Yes & $79.872\pm0.061$ & $78.585\pm0.083$\\
+Citation-calibrated teacher + lexical votes & No & $80.012\pm0.065$ & $\mathbf{78.764\pm0.060}$\\
+Citation-calibrated teacher + lexical votes & Yes & $80.016\pm0.077$ & $78.747\pm0.064$\\\bottomrule
+\end{tabular}
+\end{center}
+Each entry is a mean and sample standard deviation across ten student initializations. Adding an index at inference mixes 25\% retrieval votes into the final probabilities. With the index-free student, the test gains were 80, 86, 155, 111, 53, 115, 137, 82, 90 and 124 additional correct papers for seeds 0 through 9. The mean gain was 0.2125 percentage points. All ten comparisons use the same test papers, so the observed dispersion measures variation across fits on this fixed benchmark.
+
+\topic{Cost and scope.} The deployed student has 800,000 word parameters and 313,112 other trainable parameters. One student plus the six locally fitted graph teacher heads totals 2,721,400 parameters. Those heads are shared across the student runs. This subtotal excludes the language models used to generate released features and classifier outputs. A full multistage OGB parameter count remains unresolved. On an RTX 3080 (10 GB), ten student fits took 273.77 seconds in total (27.38 seconds on average). Peak PyTorch-allocated GPU memory was 391.12 MiB. Timing starts with prepared inputs and soft targets and excludes upstream model training, language-model inference, retrieval indexing, feature preparation and configuration search.
+
+\topic{Independent checks.} The seed-0 checkpoint is 4,464,289 bytes. A GPU replay reproduced all 169,343 saved classes. A CPU replay agreed on 169,342 classes, with one class change at node 50,269. Rebuilding the soft targets from the six frozen graph predictions on the original CUDA reduction path reproduced every archived float32 value. A fresh seed-0 fit reached 80.0832\% validation accuracy versus the archived run's 80.0161\%. The table reports the archived ten runs. The reconstruction does not reproduce the creation of the externally released language-model features. Author-name collisions and title matching errors can affect the teacher's targets.
+
+{\small
+\textbf{References and data sources}\par
+\setlength{\parskip}{1.1pt}
+\entry{1}{Hu et al. \href{https://arxiv.org/abs/2005.00687}{Open Graph Benchmark}. NeurIPS 2020. \href{https://ogb.stanford.edu/docs/nodeprop/\#ogbn-arxiv}{Dataset and split}, \href{https://ogb.stanford.edu/docs/leader_rules/}{evaluation protocol}, \href{https://snap.stanford.edu/ogb/data/misc/ogbn_arxiv/titleabs.tsv.gz}{official paper text}.}
+\entry{2}{Weinberger et al. \href{https://doi.org/10.1145/1553374.1553516}{Feature Hashing for Large Scale Multitask Learning}. ICML 2009.}
+\entry{3}{Duan et al. \href{https://arxiv.org/abs/2308.02565}{SimTeG: A Frustratingly Simple Approach Improves Textual Graph Learning}. 2023. \href{https://huggingface.co/datasets/vermouthdky/SimTeG}{Released features}.}
+\entry{4}{He et al. \href{https://arxiv.org/abs/2305.19523}{Harnessing Explanations: LLM-to-LM Interpreter for Enhanced Text-Attributed Graph Representation Learning}. ICLR 2024. \href{https://github.com/XiaoxinHe/TAPE}{TAPE artifacts}.}
+\entry{5}{Librarian Bots. \href{https://huggingface.co/datasets/librarian-bots/arxiv-metadata-snapshot/tree/35d1d5bda841526d7a0ec6e886cec5d64ec80680}{arXiv Metadata Snapshot}, revision \texttt{35d1d5b}.}
+\entry{6}{Bao et al. \href{https://proceedings.iclr.cc/paper_files/paper/2025/hash/8f41d5802bea87ab45425fbcf78349c0-Abstract-Conference.html}{Matcha: Mitigating Graph Structure Shifts with Test-Time Adaptation}. ICLR 2025.}
+\entry{7}{Bhardwaj et al. \href{https://aclanthology.org/2023.findings-emnlp.903/}{kNN-CM: A Non-parametric Inference-Phase Adaptation of Parametric Text Classifiers}. Findings of EMNLP 2023.}
+\entry{8}{Lopez-Paz et al. \href{https://leon.bottou.org/publications/pdf/iclr-2016.pdf}{Unifying Distillation and Privileged Information}. ICLR 2016.}
+\entry{9}{Li et al. \href{https://proceedings.mlr.press/v139/li21o.html}{Training Graph Neural Networks with 1000 Layers}. ICML 2021.}
+}
+\end{document}

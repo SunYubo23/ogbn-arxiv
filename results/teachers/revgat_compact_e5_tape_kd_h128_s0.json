@@ -1,0 +1,28 @@
+{
+  "method": "revgat_compact_e5_tape_kd_h128",
+  "seed": 0,
+  "valid_acc": 0.7851605758582503,
+  "best_epoch": 140,
+  "trainable_parameters": 169360,
+  "epochs_run": 200,
+  "epochs_limit": 200,
+  "eval_interval": 5,
+  "hidden_per_head": 128,
+  "heads": 2,
+  "feature_sha256": "3579a708cc47329fe16983eb1c7af3cb71bf1721dce7f6d381ab8d4b238e2051",
+  "peak_gpu_gib": 2.075,
+  "peak_reserved_gib": 2.676,
+  "seconds": 29.11,
+  "mixed_bfloat16": false,
+  "frozen_features_sha256": {
+    "simteg_e5.pt": "3d696e0d1f2ffe5584d30bd45560ce7efe7952870986326caf5b6f3ebbd98329",
+    "simteg_gpt_candidates.csv": "bbf78fbae7803e35b7cf8deae816e745fb2ca2f6275a9b09c65c482ca4c2a2d3",
+    "tape_ta_s0.pred": "5df1e4ce6cff17fc5e6dd54733a9bed0d572c05c283fd45fa502ac2722ab7263",
+    "tape_explanation_s0.pred": "01d18e3288f564d1efcbc513755fe2074367a9f58c5a6e98bed6c2b1c99207cd"
+  },
+  "input_width": 248,
+  "tape_logit_seed": 0,
+  "kd_teacher": "revgat_compact_four_tape_h128",
+  "frozen_pca_coefficients": 132096,
+  "cpu_preprocess_seconds": 4.81
+}

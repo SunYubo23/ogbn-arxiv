@@ -1,0 +1,13 @@
+{
+  "selection_seeds": [
+    0,
+    1,
+    2
+  ],
+  "criterion": "maximum pooled validation accuracy per group",
+  "winners": {
+    "student": "student_retrieved_citation_teacher",
+    "student_with_index": "retrieval_student_retrieved_citation_teacher",
+    "external_features": "retrieval_author_citation"
+  }
+}
